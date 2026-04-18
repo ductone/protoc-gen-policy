@@ -1,0 +1,244 @@
+syntax = "proto3";
+
+package policy.v1;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/ductone/protoc-gen-policy/pb/policy/v1";
+
+// PolicyService implements the AuthZEN Authorization API specification
+// AuthZEN specification: https://github.com/openid/authzen
+// This service provides policy decision points (PDP) and policy enforcement points (PEP)
+// communication for authorization requests and decisions.
+service PolicyService {
+  // Access Evaluation - single authorization decision
+  rpc AccessEvaluation(AccessEvaluationRequest) returns (AccessEvaluationResponse);
+
+  // Access Evaluations - multiple authorization decisions (batching)
+  rpc AccessEvaluations(AccessEvaluationsRequest) returns (AccessEvaluationsResponse);
+
+  // Subject Search - find subjects with permissions
+  rpc SubjectSearch(SubjectSearchRequest) returns (SubjectSearchResponse);
+
+  // Resource Search - find resources accessible to subjects
+  rpc ResourceSearch(ResourceSearchRequest) returns (ResourceSearchResponse);
+
+  // Action Search - find actions available to subjects
+  rpc ActionSearch(ActionSearchRequest) returns (ActionSearchResponse);
+
+  rpc VisibleFields(VisibleFieldsRequest) returns (VisibleFieldsResponse);
+}
+
+// Subject represents the user or machine principal
+// NOTE(morgabra): These are currently identical to Resource but are semantically different types in the spec so I think
+// it's ok to have different types for them.
+message Subject {
+  // REQUIRED. A string value that specifies the type of the Subject.
+  string type = 1;
+
+  // REQUIRED. A string value containing the unique identifier of the Subject, scoped to the type.
+  string id = 2;
+
+  // OPTIONAL. Additional attributes of a Subject as key-value pairs.
+  google.protobuf.Struct properties = 3;
+}
+
+// Resource represents the target of an access request
+message Resource {
+  // REQUIRED. A string value that specifies the type of the Resource.
+  string type = 1;
+
+  // REQUIRED. A string value containing the unique identifier of the Resource, scoped to the type.
+  string id = 2;
+
+  // OPTIONAL. Additional attributes of a Resource as key-value pairs.
+  google.protobuf.Struct properties = 3;
+}
+
+// Action represents the type of access that the requester intends to perform
+message Action {
+  // REQUIRED. The name of the Action.
+  string name = 1;
+
+  // OPTIONAL. Additional attributes of an Action as key-value pairs.
+  google.protobuf.Struct properties = 2;
+}
+
+// Context represents the environment of the access evaluation request
+message Context {
+  // Environmental attributes as key-value pairs (e.g., time, location, etc.)
+  google.protobuf.Struct properties = 1;
+}
+
+// Decision represents the result of the evaluation of an access request
+message Decision {
+  // REQUIRED. A boolean value that specifies whether the Decision is to allow or deny the operation.
+  bool decision = 1;
+
+  // OPTIONAL. Additional information for decision enforcement process.
+  google.protobuf.Struct context = 2;
+}
+
+// Page represents pagination information
+message Page {
+  // Token for the next page of results
+  string next_token = 1;
+}
+
+// Access Evaluation API Messages
+
+message AccessEvaluationRequest {
+  // REQUIRED. The subject (or principal)
+  Subject subject = 1;
+
+  // REQUIRED. The action (or verb)
+  Action action = 2;
+
+  // REQUIRED. The resource
+  Resource resource = 3;
+
+  // OPTIONAL. The context (or environment)
+  Context context = 4;
+}
+
+message AccessEvaluationResponse {
+  // The decision result
+  Decision decision = 1;
+}
+
+// VisibleFields API Messages
+message VisibleFieldsRequest {
+  // REQUIRED. The subject (or principal)
+  Subject subject = 1;
+
+  // REQUIRED. The resource
+  Resource resource = 2;
+
+  // OPTIONAL. The context (or environment)
+  Context context = 3;
+}
+
+message VisibleFieldsResponse {
+  repeated string visible_fields = 1;
+}
+
+// Access Evaluations API Messages
+
+// Evaluation options for controlling evaluation semantics
+message EvaluationOptions {
+  // Evaluation semantic control
+  enum EvaluationSemantic {
+    EVALUATION_SEMANTIC_UNSPECIFIED = 0;
+    EVALUATION_SEMANTIC_EXECUTE_ALL = 1; // Execute all requests, return all results (default)
+    EVALUATION_SEMANTIC_DENY_ON_FIRST_DENY = 2; // Short-circuit on first deny (like && operator)
+    EVALUATION_SEMANTIC_PERMIT_ON_FIRST_PERMIT = 3; // Short-circuit on first permit (like || operator)
+  }
+
+  EvaluationSemantic evaluations_semantic = 1;
+
+  // Additional options as key-value pairs
+  google.protobuf.Struct additional_options = 2;
+}
+
+message AccessEvaluationsRequest {
+  // OPTIONAL. Default subject for evaluations (can be overridden per evaluation)
+  Subject subject = 1;
+
+  // OPTIONAL. Default action for evaluations (can be overridden per evaluation)
+  Action action = 2;
+
+  // OPTIONAL. Default resource for evaluations (can be overridden per evaluation)
+  Resource resource = 3;
+
+  // OPTIONAL. Default context for evaluations (can be overridden per evaluation)
+  Context context = 4;
+
+  // Array of evaluation requests
+  repeated AccessEvaluationRequest evaluations = 5;
+
+  // OPTIONAL. Options controlling evaluation behavior
+  EvaluationOptions options = 6;
+}
+
+message AccessEvaluationsResponse {
+  // Array of evaluation results in the same order as requests
+  repeated Decision evaluations = 1;
+}
+
+// Subject Search API Messages
+message SubjectSearchRequest {
+  // REQUIRED. The subject type (ID is omitted for search)
+  Subject subject = 1;
+
+  // REQUIRED. The action (or verb)
+  Action action = 2;
+
+  // REQUIRED. The resource
+  Resource resource = 3;
+
+  // OPTIONAL. The context (or environment)
+  Context context = 4;
+
+  // OPTIONAL. Pagination token
+  Page page = 5;
+}
+
+message SubjectSearchResponse {
+  repeated Subject results = 1;
+  Page page = 2;
+
+  // NOTE(morgabra): This is not spec, but we want a mechanism to communicate 'pushdown filters'.
+  google.protobuf.Struct filters = 3;
+}
+
+// Resource Search API Messages
+
+message ResourceSearchRequest {
+  // REQUIRED. The subject (or principal)
+  Subject subject = 1;
+
+  // REQUIRED. The action (or verb)
+  Action action = 2;
+
+  // REQUIRED. The resource type (ID is omitted for search)
+  Resource resource = 3;
+
+  // OPTIONAL. The context (or environment)
+  Context context = 4;
+
+  // OPTIONAL. Pagination token
+  Page page = 5;
+}
+
+message ResourceSearchResponse {
+  // Array of matching resources
+  repeated Resource results = 1;
+  Page page = 2;
+
+  // NOTE(morgabra): This is not spec, but we want a mechanism to communicate 'pushdown filters'.
+  google.protobuf.Struct filters = 3;
+}
+
+// Action Search API Messages
+
+message ActionSearchRequest {
+  // REQUIRED. The subject (or principal)
+  Subject subject = 1;
+
+  // REQUIRED. The resource
+  Resource resource = 2;
+
+  // OPTIONAL. The context (or environment)
+  Context context = 3;
+
+  // OPTIONAL. Pagination token
+  Page page = 4;
+}
+
+message ActionSearchResponse {
+  // Array of matching actions
+  repeated Action results = 1;
+
+  // Pagination information
+  Page page = 2;
+}

@@ -1,0 +1,4 @@
+version: v1
+name: buf.build/ductone/protoc-gen-policy-example
+deps:
+  - buf.build/googleapis/googleapis

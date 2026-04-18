@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package example;
+
+import "policy/v1/options.proto";
+
+option go_package = "github.com/ductone/protoc-gen-policy/example";
+
+// User represents a multi-tenant user with simple keys
+message User {
+  option (policy.v1.msg) = {
+    enabled: true
+    name: "user"
+    key_fields: [
+      "tenant_id",
+      "id"
+    ]
+  };
+
+  string tenant_id = 1;
+  string id = 2;
+  string email = 3;
+  string display_name = 4;
+  string password_hash = 5;
+  string ssn = 6;
+}
+
+// App represents a single-tenant application (no tenant_id)
+message App {
+  option (policy.v1.msg) = {
+    enabled: true
+    name: "app"
+    key_fields: ["id"]
+  };
+
+  string id = 1;
+  string name = 2;
+  string description = 3;
+}
+
+// Resource represents a complex multi-tenant resource with composite keys
+message Resource {
+  option (policy.v1.msg) = {
+    enabled: true
+    name: "resource"
+    key_fields: [
+      "tenant_id",
+      "app_id",
+      "resource_type_id",
+      "id"
+    ]
+  };
+
+  string tenant_id = 1;
+  string app_id = 2;
+  string resource_type_id = 3;
+  string id = 4;
+  string name = 5;
+  string description = 6;
+  map<string, string> metadata = 7;
+  string internal_token = 8;
+}
+
+// Grant represents an access grant between a user and a resource
+message Grant {
+  option (policy.v1.msg) = {
+    enabled: true
+    name: "grant"
+    key_fields: [
+      "tenant_id",
+      "user_id",
+      "resource_id"
+    ]
+  };
+
+  string tenant_id = 1;
+  string user_id = 2;
+  string resource_id = 3;
+  string permission = 4;
+  int64 expires_at = 5;
+}
+
+// Config represents a global configuration (no tenant_id, single key)
+message Config {
+  option (policy.v1.msg) = {
+    enabled: true
+    name: "config"
+    key_fields: ["name"]
+  };
+
+  string name = 1;
+  string value = 2;
+}

@@ -1,0 +1,13 @@
+version: v1
+plugins:
+  - plugin: buf.build/protocolbuffers/go
+    out: ./pb
+    opt: paths=source_relative
+  - plugin: buf.build/grpc/go
+    out: ./pb
+    opt: paths=source_relative
+  - plugin: policy
+    out: ./pb
+    opt: paths=source_relative
+    strategy: all
+    path: ./build/protoc-gen-policy
