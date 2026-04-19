@@ -113,3 +113,7 @@ names := policy.AllPolicyTypes()
 - `service/` — optional policy service integration.
 - `example/` — a small example module exercising the generator.
 - `main.go` — the `protoc-gen-policy` plugin entry point.
+
+## License
+
+`protoc-gen-policy` is licensed under the Apache License 2.0. See [LICENSE](LICENSE) for the full license text.
