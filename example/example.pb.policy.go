@@ -114,6 +114,11 @@ func (m *App) PolicySubject(opts ...policy.PropertyOption) *v1.Subject {
 	}
 }
 
+// PolicyGroupName returns the shared policy group name for App
+func (m *App) PolicyGroupName() policy.GroupName {
+	return policy.GroupName("apps")
+}
+
 // PolicyID returns the canonical PolicyID for this Resource
 func (m *Resource) PolicyID() policy.PolicyID {
 	return policy.MustMake(m)
@@ -276,6 +281,8 @@ func init() {
 		ProtoFullName: protoreflect.FullName("example.User"),
 	})
 	policy.MustRegister(&policy.TypeInfo{
+		GroupName: policy.GroupName("apps"),
+		KeyFields: []string{"id"},
 		NewFunc: func() proto.Message {
 			return &App{}
 		},

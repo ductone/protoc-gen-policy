@@ -9,6 +9,9 @@ import (
 // PolicyType represents a policy entity type name
 type PolicyType string
 
+// GroupName represents a shared policy group name.
+type GroupName string
+
 // PolicyObject is the interface that all proto messages with policy support implement.
 // This interface is satisfied by the generated PolicyResource/PolicySubject methods.
 type PolicyObject interface {
@@ -25,4 +28,15 @@ type PolicyObject interface {
 
 	// PolicySubject converts to a policy Subject with optional additional properties
 	PolicySubject(opts ...PropertyOption) *pbpolicy.Subject
+}
+
+// GroupedPolicyObject is implemented by policy objects that opt into grouped policy evaluation.
+type GroupedPolicyObject interface {
+	PolicyObject
+
+	// PolicyGroupName returns the shared policy group name.
+	PolicyGroupName() GroupName
+
+	// GetPolicyKey returns the list of key fields for this object.
+	GetPolicyKey() []string
 }

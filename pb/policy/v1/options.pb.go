@@ -27,6 +27,7 @@ type MessageOptions struct {
 	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`                     // Enable generating policy types
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                            // Human-readable and globally unique referenceable name in policies. (e.g. 'user')
 	KeyFields     []string               `protobuf:"bytes,3,rep,name=key_fields,json=keyFields,proto3" json:"key_fields,omitempty"` // Ordered list of field names that compose the composite primary key
+	GroupName     string                 `protobuf:"bytes,4,opt,name=group_name,json=groupName,proto3" json:"group_name,omitempty"` // Optional shared policy group name for grouped policy evaluation
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -82,6 +83,13 @@ func (x *MessageOptions) GetKeyFields() []string {
 	return nil
 }
 
+func (x *MessageOptions) GetGroupName() string {
+	if x != nil {
+		return x.GroupName
+	}
+	return ""
+}
+
 var file_policy_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
@@ -103,12 +111,14 @@ var File_policy_v1_options_proto protoreflect.FileDescriptor
 
 const file_policy_v1_options_proto_rawDesc = "" +
 	"\n" +
-	"\x17policy/v1/options.proto\x12\tpolicy.v1\x1a google/protobuf/descriptor.proto\"]\n" +
+	"\x17policy/v1/options.proto\x12\tpolicy.v1\x1a google/protobuf/descriptor.proto\"|\n" +
 	"\x0eMessageOptions\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
-	"key_fields\x18\x03 \x03(\tR\tkeyFields:M\n" +
+	"key_fields\x18\x03 \x03(\tR\tkeyFields\x12\x1d\n" +
+	"\n" +
+	"group_name\x18\x04 \x01(\tR\tgroupName:M\n" +
 	"\x03msg\x12\x1f.google.protobuf.MessageOptions\x18\xd76 \x01(\v2\x19.policy.v1.MessageOptionsR\x03msgB3Z1github.com/ductone/protoc-gen-policy/pb/policy/v1b\x06proto3"
 
 var (

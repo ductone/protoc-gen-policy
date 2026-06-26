@@ -33,6 +33,7 @@ message App {
   option (policy.v1.msg) = {
     enabled: true
     name: "app"
+    group_name: "apps"       // optional shared policy group
     key_fields: ["id"]
   };
 
@@ -91,6 +92,7 @@ restored := msg.(*User)
 | `enabled` | `bool` | Turn generation on for this message. |
 | `name` | `string` | Unique policy type name (e.g. `user`, `app`). |
 | `key_fields` | `repeated string` | Ordered composite key. Include `tenant_id` here to scope the type per tenant. |
+| `group_name` | `string` | Optional shared policy group name for grouped policy evaluation. |
 
 ## Registry
 

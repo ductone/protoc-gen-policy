@@ -13,8 +13,9 @@ import (
 
 // PolicyAnnotation represents the policy.v1.msg annotation
 type PolicyAnnotation struct {
-	Enabled bool
-	Name    string
+	Enabled   bool
+	Name      string
+	GroupName string
 }
 
 // GetPolicyAnnotation extracts the policy.v1.msg annotation from a proto message.
@@ -43,8 +44,9 @@ func GetPolicyAnnotation(msg PolicyObject) (*PolicyAnnotation, error) {
 	}
 
 	return &PolicyAnnotation{
-		Enabled: ext.Enabled,
-		Name:    ext.Name,
+		Enabled:   ext.Enabled,
+		Name:      ext.Name,
+		GroupName: ext.GroupName,
 	}, nil
 }
 

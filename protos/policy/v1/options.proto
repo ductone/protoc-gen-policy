@@ -10,6 +10,7 @@ message MessageOptions {
   bool enabled = 1; // Enable generating policy types
   string name = 2; // Human-readable and globally unique referenceable name in policies. (e.g. 'user')
   repeated string key_fields = 3; // Ordered list of field names that compose the composite primary key
+  string group_name = 4; // Optional shared policy group name for grouped policy evaluation
 }
 
 extend google.protobuf.MessageOptions {

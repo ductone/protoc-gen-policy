@@ -30,6 +30,7 @@ message App {
   option (policy.v1.msg) = {
     enabled: true
     name: "app"
+    group_name: "apps"
     key_fields: ["id"]
   };
 

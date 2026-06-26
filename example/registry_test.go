@@ -41,6 +41,29 @@ func TestRegistry_LookupByPolicyType(t *testing.T) {
 	}
 }
 
+// TestRegistry_LookupByGroupName tests looking up types by shared policy group.
+func TestRegistry_LookupByGroupName(t *testing.T) {
+	typeInfos, err := policy.LookupByGroupName("apps")
+	require.NoError(t, err)
+	require.Len(t, typeInfos, 1)
+
+	typeInfo := typeInfos[0]
+	assert.Equal(t, policy.PolicyType("app"), typeInfo.PolicyType)
+	assert.Equal(t, policy.GroupName("apps"), typeInfo.GroupName)
+	assert.Equal(t, []string{"id"}, typeInfo.KeyFields)
+	assert.Equal(t, protoreflect.FullName("example.App"), typeInfo.ProtoFullName)
+}
+
+// TestGroupedPolicyObject verifies objects with group_name implement the grouped policy interface.
+func TestGroupedPolicyObject(t *testing.T) {
+	app := &App{Id: "app1"}
+
+	grouped, ok := any(app).(policy.GroupedPolicyObject)
+	require.True(t, ok)
+	assert.Equal(t, policy.GroupName("apps"), grouped.PolicyGroupName())
+	assert.Equal(t, []string{"id"}, grouped.GetPolicyKey())
+}
+
 // TestRegistry_LookupByProtoName tests looking up types by their proto full name
 func TestRegistry_LookupByProtoName(t *testing.T) {
 	testCases := []struct {

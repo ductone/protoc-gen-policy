@@ -13,6 +13,12 @@ type TypeInfo struct {
 	// PolicyType is the short policy type (e.g., "user", "app")
 	PolicyType PolicyType
 
+	// GroupName is the optional shared policy group name.
+	GroupName GroupName
+
+	// KeyFields is the ordered list of fields used to build policy IDs.
+	KeyFields []string
+
 	// ProtoFullName is the full proto name (e.g., "c1.models.user.v1.User")
 	ProtoFullName protoreflect.FullName
 
@@ -24,11 +30,13 @@ type TypeInfo struct {
 type Registry struct {
 	mu           sync.RWMutex
 	byPolicyType map[PolicyType]*TypeInfo
+	byGroupName  map[GroupName][]*TypeInfo
 	byProtoName  map[protoreflect.FullName]*TypeInfo
 }
 
 var globalRegistry = &Registry{
 	byPolicyType: make(map[PolicyType]*TypeInfo),
+	byGroupName:  make(map[GroupName][]*TypeInfo),
 	byProtoName:  make(map[protoreflect.FullName]*TypeInfo),
 }
 
@@ -64,6 +72,9 @@ func (r *Registry) register(info *TypeInfo) error {
 	}
 
 	r.byPolicyType[info.PolicyType] = info
+	if info.GroupName != "" {
+		r.byGroupName[info.GroupName] = append(r.byGroupName[info.GroupName], info)
+	}
 	r.byProtoName[info.ProtoFullName] = info
 
 	return nil
@@ -99,6 +110,22 @@ func (r *Registry) lookupByProtoName(protoName protoreflect.FullName) (*TypeInfo
 		return nil, fmt.Errorf("proto name %q not found in registry", protoName)
 	}
 	return info, nil
+}
+
+// LookupByGroupName looks up types by shared policy group name.
+func LookupByGroupName(groupName GroupName) ([]*TypeInfo, error) {
+	return globalRegistry.lookupByGroupName(groupName)
+}
+
+func (r *Registry) lookupByGroupName(groupName GroupName) ([]*TypeInfo, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	infos, ok := r.byGroupName[groupName]
+	if !ok {
+		return nil, fmt.Errorf("policy group %q not found in registry", groupName)
+	}
+	return append([]*TypeInfo(nil), infos...), nil
 }
 
 // AllPolicyTypes returns all registered policy types

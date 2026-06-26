@@ -12,13 +12,18 @@ import (
 	pbpolicy "github.com/ductone/protoc-gen-policy/pb/policy/v1"
 )
 
-const (
-	policyExtension = 6999
-)
-
 type PolicyModule struct {
 	*pgs.ModuleBase
 	ctx pgsgo.Context
+}
+
+type policyMessage struct {
+	msg pgs.Message
+
+	v1          *pbpolicy.MessageOptions
+	v1Name      string
+	v1GroupName string
+	v1KeyFields []string
 }
 
 func New() *PolicyModule {
@@ -51,11 +56,12 @@ func (m *PolicyModule) generateFile(f pgs.File, policyTypes map[string]string) {
 	}
 
 	// Collect all messages with policy annotations in this file
-	var messagesToGenerate []pgs.Message
+	var messagesToGenerate []policyMessage
 
 	for _, msg := range f.AllMessages() {
-		if m.shouldGenerate(msg, policyTypes) {
-			messagesToGenerate = append(messagesToGenerate, msg)
+		policyMsg, ok := m.policyMessageFor(msg, policyTypes)
+		if ok {
+			messagesToGenerate = append(messagesToGenerate, policyMsg)
 		}
 	}
 
@@ -88,79 +94,89 @@ func (m *PolicyModule) generateFile(f pgs.File, policyTypes map[string]string) {
 	m.AddGeneratorFile(name.String(), buf.String())
 }
 
-func (m *PolicyModule) shouldGenerate(msg pgs.Message, policyTypes map[string]string) bool {
-	// Check if message has policy.v1.msg annotation with enabled=true
+func (m *PolicyModule) policyMessageFor(msg pgs.Message, policyTypes map[string]string) (policyMessage, bool) {
 	opts := msg.Descriptor().GetOptions()
 	if opts == nil {
-		return false
+		return policyMessage{}, false
 	}
 
-	if !proto.HasExtension(opts, pbpolicy.E_Msg) {
-		return false
+	policyMsg := policyMessage{msg: msg}
+
+	if proto.HasExtension(opts, pbpolicy.E_Msg) {
+		ext := proto.GetExtension(opts, pbpolicy.E_Msg).(*pbpolicy.MessageOptions)
+		if ext != nil && ext.Enabled {
+			policyMsg.v1 = ext
+			policyMsg.v1Name = ext.Name
+			policyMsg.v1GroupName = ext.GroupName
+			policyMsg.v1KeyFields = append([]string(nil), ext.KeyFields...)
+
+			if policyMsg.v1Name == "" {
+				m.Failf("message %s has policy.v1 enabled but no policy type set", msg.FullyQualifiedName())
+				return policyMessage{}, false
+			}
+
+			if !m.validateKeyFields(msg, policyMsg.v1KeyFields, "policy.v1") {
+				return policyMessage{}, false
+			}
+
+			if existing, ok := policyTypes[policyMsg.v1Name]; ok {
+				m.Failf("policy type %q is already used by %s (attempted to use for %s)",
+					policyMsg.v1Name, existing, msg.FullyQualifiedName())
+				return policyMessage{}, false
+			}
+			policyTypes[policyMsg.v1Name] = msg.FullyQualifiedName()
+		}
 	}
 
-	ext := proto.GetExtension(opts, pbpolicy.E_Msg).(*pbpolicy.MessageOptions)
-	if ext == nil || !ext.Enabled {
-		return false
-	}
+	return policyMsg, policyMsg.v1 != nil
+}
 
-	// Check for policy type uniqueness
-	policyType := ext.Name
-	if policyType == "" {
-		m.Failf("message %s has policy enabled but no policy type set", msg.FullyQualifiedName())
-		return false
-	}
-
-	// Check for duplicates
-	if existing, ok := policyTypes[policyType]; ok {
-		m.Failf("policy type %q is already used by %s (attempted to use for %s)",
-			policyType, existing, msg.FullyQualifiedName())
-		return false
-	}
-
-	// Validate key_fields
-	keyFields := ext.KeyFields
+func (m *PolicyModule) validateKeyFields(msg pgs.Message, keyFields []string, optionName string) bool {
 	if len(keyFields) == 0 {
-		m.Failf("message %s has policy enabled but key_fields is empty", msg.FullyQualifiedName())
+		m.Failf("message %s has %s enabled but key_fields is empty", msg.FullyQualifiedName(), optionName)
 		return false
 	}
 
 	for _, fieldName := range keyFields {
 		field := m.findField(msg, fieldName)
 		if field == nil {
-			m.Failf("message %s has key_fields containing unknown field: %q", msg.FullyQualifiedName(), fieldName)
+			m.Failf("message %s has %s key_fields containing unknown field: %q", msg.FullyQualifiedName(), optionName, fieldName)
 			return false
 		}
 
 		// Check if field is scalar (not a message, enum is ok, repeated is not ok)
 		if field.Type().IsRepeated() {
-			m.Failf("message %s has key_fields containing repeated field: %q (repeated fields are not allowed in key_fields)", msg.FullyQualifiedName(), fieldName)
+			m.Failf("message %s has %s key_fields containing repeated field: %q (repeated fields are not allowed in key_fields)", msg.FullyQualifiedName(), optionName, fieldName)
 			return false
 		}
 
 		if field.Type().IsMap() {
-			m.Failf("message %s has key_fields containing map field: %q (map fields are not allowed in key_fields)", msg.FullyQualifiedName(), fieldName)
+			m.Failf("message %s has %s key_fields containing map field: %q (map fields are not allowed in key_fields)", msg.FullyQualifiedName(), optionName, fieldName)
 			return false
 		}
 
 		if field.Type().IsEmbed() {
-			m.Failf("message %s has key_fields containing message field: %q (message fields are not allowed in key_fields)", msg.FullyQualifiedName(), fieldName)
+			m.Failf("message %s has %s key_fields containing message field: %q (message fields are not allowed in key_fields)", msg.FullyQualifiedName(), optionName, fieldName)
 			return false
 		}
 	}
 
-	policyTypes[policyType] = msg.FullyQualifiedName()
 	return true
 }
 
-func (m *PolicyModule) generateMessage(code *jen.File, msg pgs.Message) {
+func (m *PolicyModule) generateMessage(code *jen.File, policyMsg policyMessage) {
+	m.generateV1Message(code, policyMsg)
+	if policyMsg.v1GroupName != "" {
+		m.generateGroupMessage(code, policyMsg)
+	}
+}
+
+func (m *PolicyModule) generateV1Message(code *jen.File, policyMsg policyMessage) {
+	msg := policyMsg.msg
 	msgName := m.ctx.Name(msg).String()
 
-	// Get policy annotation
-	opts := msg.Descriptor().GetOptions()
-	ext := proto.GetExtension(opts, pbpolicy.E_Msg).(*pbpolicy.MessageOptions)
-	policyType := ext.Name
-	keyFields := ext.KeyFields
+	policyType := policyMsg.v1Name
+	keyFields := policyMsg.v1KeyFields
 
 	// PolicyID method
 	code.Comment(fmt.Sprintf("PolicyID returns the canonical PolicyID for this %s", msgName))
@@ -214,6 +230,18 @@ func (m *PolicyModule) generateMessage(code *jen.File, msg pgs.Message) {
 		jen.Id("opts").Op("...").Qual("github.com/ductone/protoc-gen-policy/policy", "PropertyOption"),
 	).Op("*").Qual("github.com/ductone/protoc-gen-policy/pb/policy/v1", "Subject").Block(
 		m.generatePolicySubjectBody(msg, keyFields)...,
+	)
+	code.Line()
+}
+
+func (m *PolicyModule) generateGroupMessage(code *jen.File, policyMsg policyMessage) {
+	msgName := m.ctx.Name(policyMsg.msg).String()
+
+	code.Comment(fmt.Sprintf("PolicyGroupName returns the shared policy group name for %s", msgName))
+	code.Func().Params(
+		jen.Id("m").Op("*").Id(msgName),
+	).Id("PolicyGroupName").Params().Qual("github.com/ductone/protoc-gen-policy/policy", "GroupName").Block(
+		jen.Return(jen.Qual("github.com/ductone/protoc-gen-policy/policy", "GroupName").Call(jen.Lit(policyMsg.v1GroupName))),
 	)
 	code.Line()
 }
@@ -310,31 +338,39 @@ func (m *PolicyModule) generatePropertiesDict(msg pgs.Message, keyFields []strin
 	return dictEntries
 }
 
-func (m *PolicyModule) generateInit(code *jen.File, messages []pgs.Message) {
+func (m *PolicyModule) generateInit(code *jen.File, messages []policyMessage) {
 	code.Func().Id("init").Params().Block(
 		jen.CustomFunc(jen.Options{}, func(g *jen.Group) {
-			for i, msg := range messages {
-				msgName := m.ctx.Name(msg).String()
-				fullName := msg.FullyQualifiedName()
+			wroteRegistration := false
 
-				// Get policy type
-				opts := msg.Descriptor().GetOptions()
-				ext := proto.GetExtension(opts, pbpolicy.E_Msg).(*pbpolicy.MessageOptions)
-				policyType := ext.Name
+			for _, policyMsg := range messages {
+				msgName := m.ctx.Name(policyMsg.msg).String()
+				fullName := policyMsg.msg.FullyQualifiedName()
+				protoFullName := fullName[1:] // Remove leading dot.
 
-				g.Qual("github.com/ductone/protoc-gen-policy/policy", "MustRegister").Call(
-					jen.Op("&").Qual("github.com/ductone/protoc-gen-policy/policy", "TypeInfo").Values(jen.Dict{
-						jen.Id("PolicyType"):    jen.Lit(policyType),
-						jen.Id("ProtoFullName"): jen.Qual("google.golang.org/protobuf/reflect/protoreflect", "FullName").Call(jen.Lit(fullName[1:])), // Remove leading dot
+				if policyMsg.v1 != nil {
+					if wroteRegistration {
+						g.Line()
+					}
+					typeInfoFields := jen.Dict{
+						jen.Id("PolicyType"):    jen.Lit(policyMsg.v1Name),
+						jen.Id("ProtoFullName"): jen.Qual("google.golang.org/protobuf/reflect/protoreflect", "FullName").Call(jen.Lit(protoFullName)),
 						jen.Id("NewFunc"): jen.Func().Params().Qual("google.golang.org/protobuf/proto", "Message").Block(
 							jen.Return(jen.Op("&").Id(msgName).Values()),
 						),
-					}),
-				)
-
-				// Add newline after each registration except the last
-				if i < len(messages)-1 {
-					g.Line()
+					}
+					if policyMsg.v1GroupName != "" {
+						typeInfoFields[jen.Id("GroupName")] = jen.Qual("github.com/ductone/protoc-gen-policy/policy", "GroupName").Call(jen.Lit(policyMsg.v1GroupName))
+						typeInfoFields[jen.Id("KeyFields")] = jen.Index().String().ValuesFunc(func(group *jen.Group) {
+							for _, fieldName := range policyMsg.v1KeyFields {
+								group.Lit(fieldName)
+							}
+						})
+					}
+					g.Qual("github.com/ductone/protoc-gen-policy/policy", "MustRegister").Call(
+						jen.Op("&").Qual("github.com/ductone/protoc-gen-policy/policy", "TypeInfo").Values(typeInfoFields),
+					)
+					wroteRegistration = true
 				}
 			}
 		}),
